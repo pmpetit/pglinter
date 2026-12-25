@@ -1,0 +1,121 @@
+name: Experimental cross-compilation
+
+on:
+  push:
+    branches:
+      - chore/cross-compil
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  collect-arm64-postgresql:
+    runs-on: ubuntu-24.04-arm
+    container: postgres:15-bookworm
+    steps:
+      - name: Collect matching PostgreSQL headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          pg_package_version="$(dpkg-query -W -f='${Version}' postgresql-15)"
+          apt-get install -y --no-install-recommends \
+            "postgresql-server-dev-15=${pg_package_version}" ca-certificates curl
+          mkdir -p bundle
+          postgres --version > bundle/postgres-version.txt
+          curl -fsSL \
+            https://raw.githubusercontent.com/pgcentralfoundation/pgrx/v0.20.1/tools/pgrx-collect-partial-bundle.sh \
+            -o /tmp/pgrx-collect-partial-bundle.sh
+          echo 'dda6f6dfdb6e600174ef3f6ee6eb6602b2d3dd923edb97f6704d202a400ee68c  /tmp/pgrx-collect-partial-bundle.sh' | sha256sum --check
+          sh /tmp/pgrx-collect-partial-bundle.sh \
+            --target=aarch64-unknown-linux-gnu --out-dir=bundle
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: experimental-pg15-arm64-bundle
+          path: bundle/
+          if-no-files-found: error
+
+  cross-build:
+    needs: collect-arm64-postgresql
+    runs-on: ubuntu-latest
+    container: rust:1.99.1-bookworm
+    env:
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+      CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
+      AR_aarch64_unknown_linux_gnu: aarch64-linux-gnu-ar
+      BINDGEN_EXTRA_CLANG_ARGS_aarch64_unknown_linux_gnu: --sysroot=/usr/aarch64-linux-gnu
+      CLANG_NO_DEFAULT_CONFIG: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: experimental-pg15-arm64-bundle
+          path: bundle
+
+      - name: Install cross-compilation tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            clang libclang-dev gcc-aarch64-linux-gnu libc6-dev-arm64-cross pkg-config
+          rustup target add aarch64-unknown-linux-gnu
+          cargo install cargo-pgrx --version 0.20.1 --locked
+
+      - name: Cross-compile PostgreSQL 15 extension
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo pgrx package \
+            --bundle bundle/pgrx-pg15-aarch64-unknown-linux-gnu.partial.tar.gz \
+            --no-default-features --features pg15 --out-dir staged
+          library=staged/usr/lib/postgresql/15/lib/pglinter.so
+          readelf -h "$library" | grep -Eq 'Machine:.*AArch64'
+          readelf -d "$library"
+          readelf --version-info "$library"
+          max_glibc="$(readelf --version-info "$library" | grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -n 1)"
+          test "$(printf '%s\n%s\n' "$max_glibc" GLIBC_2.36 | sort -V | tail -n 1)" = GLIBC_2.36
+          cp bundle/postgres-version.txt staged/postgres-version.txt
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: experimental-pg15-arm64-extension
+          path: staged/
+          if-no-files-found: error
+
+  test-arm64:
+    needs: cross-build
+    runs-on: ubuntu-24.04-arm
+    container: postgres:15-bookworm
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: experimental-pg15-arm64-extension
+          path: staged
+
+      - name: Load cross-compiled extension on PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(postgres --version)" = "$(cat staged/postgres-version.txt)"
+          install -m 755 staged/usr/lib/postgresql/15/lib/pglinter.so "$(pg_config --pkglibdir)/pglinter.so"
+          install -m 644 staged/usr/share/postgresql/15/extension/pglinter* "$(pg_config --sharedir)/extension/"
+          data="$(mktemp -d)"
+          chown postgres:postgres "$data"
+          runuser -u postgres -- /usr/lib/postgresql/15/bin/initdb -D "$data" --auth=trust
+          runuser -u postgres -- /usr/lib/postgresql/15/bin/pg_ctl -D "$data" \
+            -o "-c listen_addresses='' -k $data" -w start
+          runuser -u postgres -- psql -h "$data" -d postgres -v ON_ERROR_STOP=1 \
+            -c 'CREATE EXTENSION pglinter'
+          count="$(runuser -u postgres -- psql -h "$data" -d postgres -At -v ON_ERROR_STOP=1 \
+            -c 'SELECT count(*) FROM pglinter.rules')"
+          test "$count" -gt 0
+          runuser -u postgres -- /usr/lib/postgresql/15/bin/pg_ctl -D "$data" -m fast -w stop
