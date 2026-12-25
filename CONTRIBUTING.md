@@ -207,6 +207,10 @@ Adding new tests
 
 The functional tests are managed with `pg_regress`, a component of the [PGXS] extension framework.
 
+The release workflow also installs the ARM64 DEB packages built on Ubuntu 24.04
+on Ubuntu 26.04, then loads and exercises the extension for each selected
+PostgreSQL version.
+
 ### Quick test workflow
 
 ```bash
