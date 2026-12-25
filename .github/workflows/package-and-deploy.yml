@@ -103,19 +103,16 @@ jobs:
         include: ${{ fromJSON(needs.setup-matrix.outputs.matrix_include_amd64) }}
       fail-fast: false
     name: "${{ matrix.pgver }}-${{ matrix.arch }}-${{ matrix.pkgtype}}-package-build"
-    runs-on: ubuntu-latest
-    container:
-      image: ghcr.io/pmpetit/postgresql_pglinter:latest-amd64
-      options: --user root
-      credentials:
-        username: ${{ github.actor }}
-        password: ${{ secrets.GH_TOKEN }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: create package
-        uses: ./.github/actions/reusable-package-action
+        uses: ./.github/actions/reusable-package-action-native
         with:
           pgver: ${{ matrix.pgver }}
           tag: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
