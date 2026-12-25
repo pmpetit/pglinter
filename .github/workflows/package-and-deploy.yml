@@ -104,12 +104,15 @@ jobs:
       fail-fast: false
     name: "${{ matrix.pgver }}-${{ matrix.arch }}-${{ matrix.pkgtype}}-package-build"
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     container:
       image: ghcr.io/pmpetit/postgresql_pglinter:latest-amd64
       options: --user root
       credentials:
         username: ${{ github.actor }}
-        password: ${{ secrets.GH_TOKEN }}
+        password: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
