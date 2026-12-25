@@ -480,7 +480,7 @@ checksum = "13c45bb4a6ae1280ec0803b1ef9d3455eb50f01efbbe1447ab020f1d54fba9d8"
 
 [[package]]
 name = "pglinter"
-version = "2.0.0"
+version = "2.0.1"
 dependencies = [
  "chrono",
  "pgrx",
