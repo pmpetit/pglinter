@@ -56,3 +56,7 @@ jobs:
         with:
           pgver: ${{ matrix.pgver }}
           always: ${{ matrix.pgver == 'pg15' && 'yes' || '' }}
+
+      - name: Test upgrade from pglinter 2.0.0
+        if: matrix.pgver == 'pg15'
+        run: bash tests/test-upgrade-200-to-201.sh
