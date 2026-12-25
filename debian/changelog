@@ -1,3 +1,12 @@
+pglinter (2.0.1-1) unstable; urgency=medium
+
+  * Add PostgreSQL 19 support to builds and packages.
+  * Upgrade pgrx to 0.20.1; building now requires Rust 1.99.1 or later.
+  * Generate Debian package control files with pg_buildext.
+  * Stabilize regression fixtures and run PostgreSQL tests on hosted runners.
+
+ -- Pierre-Marie Petit <pmpetit@users.noreply.github.com>  Fri, 25 Dec 2026 10:49:09 +0100
+
 pglinter (2.0.0-1) unstable; urgency=medium
 
   * Initial Debian packaging.
