@@ -2,7 +2,7 @@
   "name": "pglinter",
   "abstract": "PostgreSQL Database Linting and Analysis Extension",
   "description": "A comprehensive PostgreSQL extension for analyzing databases to identify potential issues, performance problems, and best practice violations. Originally based on the Python pglinter, this Rust implementation provides better performance, deep PostgreSQL integration, SARIF output support, and YAML-based rule configuration management.",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "maintainer": [
     "Pierre-Marie Petit <pmpetit@users.noreply.github.com>"
   ],
@@ -30,8 +30,8 @@
   "provides": {
     "pglinter": {
       "abstract": "PostgreSQL Database Linting and Analysis Extension",
-      "file": "sql/pglinter--2.0.0.sql",
-      "version": "2.0.0"
+      "file": "sql/pglinter--2.0.1.sql",
+      "version": "2.0.1"
     }
   },
   "resources": {
