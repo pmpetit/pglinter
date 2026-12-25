@@ -6,6 +6,7 @@ There are multiple ways to install the extension :
 - [INSTALL](#install)
   - [Install on RedHat / Rocky Linux / Alma Linux](#install-on-redhat--rocky-linux--alma-linux)
   - [Install on Debian / Ubuntu](#install-on-debian--ubuntu)
+  - [Upgrade from 2.0.0 to 2.0.1](#upgrade-from-200-to-201)
   - [Install with Docker](#install-with-docker)
   - [Install with Kubernetes](#install-with-kubernetes)
 
@@ -63,6 +64,18 @@ wget https://github.com/pmpetit/pglinter/releases/download/${PGLINTER_VERSION}/p
 sudo dpkg -i postgresql_pglinter_${PG_MAJOR_VERSION}_${PGLINTER_VERSION}_${ARCH}.deb
 
 ```
+
+Upgrade from 2.0.0 to 2.0.1
+------------------------------------------------------------------------------
+
+After installing the 2.0.1 package, update the extension in each database where
+it is installed:
+
+```sql
+ALTER EXTENSION pglinter UPDATE TO '2.0.1';
+```
+
+The update preserves existing rules and their configuration.
 
 Install with Docker
 ------------------------------------------------------------------------------

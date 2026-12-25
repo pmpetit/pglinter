@@ -1,0 +1,16 @@
+SELECT source, target, path
+FROM pg_extension_update_paths('pglinter')
+WHERE source = '2.0.0' AND target = '2.0.1';
+ source | target |     path     
+--------+--------+--------------
+ 2.0.0  | 2.0.1  | 2.0.0--2.0.1
+(1 row)
+
+CREATE EXTENSION pglinter;
+SELECT pg_get_function_result('pglinter.get_violations()'::regprocedure);
+                                pg_get_function_result                                 
+---------------------------------------------------------------------------------------
+ TABLE(rule_code text, classid integer, objid integer, objsubid integer, message text)
+(1 row)
+
+DROP EXTENSION pglinter;

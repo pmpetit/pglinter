@@ -21,6 +21,8 @@ contents:
     dst: /usr/share/postgresql/${PG_MAJOR_VERSION}/extension/pglinter.control
   - src: ${PG_SHAREDIR}/extension/pglinter--${PGLINTER_MINOR_VERSION}.sql
     dst: /usr/share/postgresql/${PG_MAJOR_VERSION}/extension/pglinter--${PGLINTER_MINOR_VERSION}.sql
+  - src: ${PG_SHAREDIR}/extension/pglinter--2.0.0--2.0.1.sql
+    dst: /usr/share/postgresql/${PG_MAJOR_VERSION}/extension/pglinter--2.0.0--2.0.1.sql
 
 overrides:
   rpm:
@@ -39,3 +41,5 @@ overrides:
         dst: /usr/pgsql-${PG_MAJOR_VERSION}/share/extension/pglinter.control
       - src: ${PG_SHAREDIR}/extension/pglinter--${PGLINTER_MINOR_VERSION}.sql
         dst: /usr/pgsql-${PG_MAJOR_VERSION}/share/extension/pglinter--${PGLINTER_MINOR_VERSION}.sql
+      - src: ${PG_SHAREDIR}/extension/pglinter--2.0.0--2.0.1.sql
+        dst: /usr/pgsql-${PG_MAJOR_VERSION}/share/extension/pglinter--2.0.0--2.0.1.sql

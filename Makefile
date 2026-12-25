@@ -71,6 +71,7 @@ REGRESS_TESTS+= s005_several_table_owner_in_schema
 # REGRESS_TESTS+= import_rules_from_yaml
 #REGRESS_TESTS+= integration_test
 REGRESS_TESTS+= schema_rules
+REGRESS_TESTS+= upgrade_path
 
 # REGRESS_TESTS+= b001
 # REGRESS_TESTS+= cluster_rules

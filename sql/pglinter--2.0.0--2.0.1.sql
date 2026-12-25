@@ -1,0 +1,1 @@
+-- Version 2.0.1 does not require changes to the schema installed by 2.0.0.
