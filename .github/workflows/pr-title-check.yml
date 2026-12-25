@@ -1,11 +1,12 @@
 name: "PR Title Validation"
 
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - edited
       - reopened
+      - synchronize
     paths-ignore:
       - "docs/**"
       - "*.md"
@@ -13,7 +14,6 @@ on:
 
 permissions:
   pull-requests: write
-  statuses: write
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -30,7 +30,7 @@ jobs:
           requireScope: false
 
       - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
-        if: always() && failure()
+        if: failure() && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && github.actor != 'dependabot[bot]'
         with:
           header: pr-title-lint-error
           message: |
@@ -47,7 +47,7 @@ jobs:
             - `refactor(core): improve error handling`
 
       - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
-        if: success()
+        if: success() && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' && github.actor != 'dependabot[bot]'
         with:
           header: pr-title-lint-error
           delete: true

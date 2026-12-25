@@ -41,12 +41,22 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Test PostgreSQL version selection and PGXN upload
+        if: matrix.pgver == 'pg15'
+        run: |
+          bash tests/test-pg-config.sh
+          bash tests/test-pgxn-upload.sh
 
       - name: Call reusable build action
         uses: ./.github/actions/reusable-build-action
         with:
           pgver: ${{ matrix.pgver }}
           always: ${{ matrix.pgver == 'pg15' && 'yes' || '' }}
+
+      - name: Test upgrade from pglinter 2.0.0
+        if: matrix.pgver == 'pg15'
+        run: bash tests/test-upgrade-200-to-201.sh

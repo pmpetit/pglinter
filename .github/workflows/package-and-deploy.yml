@@ -3,8 +3,7 @@
 # So build and test were run during the merge request process.
 # So don't need to run twice the build and test workflow when releasing...
 #
-# Note: PGXN publishing is handled by a separate workflow (pgxn-publish.yml)
-# which automatically triggers when a release is published.
+# PGXN publishing is called after the GitHub release is created.
 
 name: "Package and deploy pglinter."
 
@@ -51,6 +50,7 @@ jobs:
       matrix_include: ${{ steps.matrix.outputs.matrix_include }}
       matrix_include_amd64: ${{ steps.matrix.outputs.matrix_include_amd64 }}
       matrix_include_arm64: ${{ steps.matrix.outputs.matrix_include_arm64 }}
+      matrix_include_arm64_deb: ${{ steps.matrix.outputs.matrix_include_arm64_deb }}
       version: ${{ steps.matrix.outputs.version }}
     steps:
       - name: Generate matrix
@@ -68,6 +68,7 @@ jobs:
           MATRIX_JSON="["
           MATRIX_AMD64_JSON="["
           MATRIX_ARM64_JSON="["
+          MATRIX_ARM64_DEB_JSON="["
           for PG in $(echo $PGVERSIONS | tr ',' ' '); do
             VERSION=${PG#pg}
             MATRIX_JSON+="{\"pgver\": \"$PG\", \"VERSION\": \"$VERSION\", \"arch\": \"amd64\", \"runs_on\": \"ubuntu-latest\", \"pkgtype\": \"deb\"},"
@@ -78,6 +79,7 @@ jobs:
             MATRIX_AMD64_JSON+="{\"pgver\": \"$PG\", \"VERSION\": \"$VERSION\", \"arch\": \"amd64\", \"runs_on\": \"ubuntu-latest\", \"pkgtype\": \"rpm\"},"
             MATRIX_ARM64_JSON+="{\"pgver\": \"$PG\", \"VERSION\": \"$VERSION\", \"arch\": \"arm64\", \"runs_on\": \"ubuntu-24.04-arm\", \"pkgtype\": \"deb\"},"
             MATRIX_ARM64_JSON+="{\"pgver\": \"$PG\", \"VERSION\": \"$VERSION\", \"arch\": \"arm64\", \"runs_on\": \"ubuntu-24.04-arm\", \"pkgtype\": \"rpm\"},"
+            MATRIX_ARM64_DEB_JSON+="{\"pgver\": \"$PG\", \"version\": \"$VERSION\"},"
           done
           # Remove trailing commas and close arrays
           MATRIX_JSON=${MATRIX_JSON%,}
@@ -86,10 +88,13 @@ jobs:
           MATRIX_AMD64_JSON+="]"
           MATRIX_ARM64_JSON=${MATRIX_ARM64_JSON%,}
           MATRIX_ARM64_JSON+="]"
+          MATRIX_ARM64_DEB_JSON=${MATRIX_ARM64_DEB_JSON%,}
+          MATRIX_ARM64_DEB_JSON+="]"
 
           echo "matrix_include=$MATRIX_JSON" >> $GITHUB_OUTPUT
           echo "matrix_include_amd64=$MATRIX_AMD64_JSON" >> $GITHUB_OUTPUT
           echo "matrix_include_arm64=$MATRIX_ARM64_JSON" >> $GITHUB_OUTPUT
+          echo "matrix_include_arm64_deb=$MATRIX_ARM64_DEB_JSON" >> $GITHUB_OUTPUT
 
   build-package-amd64:
     needs: setup-matrix
@@ -107,7 +112,7 @@ jobs:
         password: ${{ secrets.GH_TOKEN }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: create package
         uses: ./.github/actions/reusable-package-action
@@ -130,7 +135,7 @@ jobs:
       packages: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: create package
         uses: ./.github/actions/reusable-package-action-native
@@ -153,7 +158,7 @@ jobs:
     runs-on: ${{ matrix.runs_on }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Test deb package
         if: ${{ matrix.pkgtype == 'deb' }}
@@ -173,8 +178,64 @@ jobs:
           platform: ${{ matrix.arch == 'amd64' && 'linux/amd64' || 'linux/arm64' }}
           timeout: "180"
 
+  test-ubuntu-2604-arm64:
+    needs: [setup-matrix, build-package-arm64]
+    name: "${{ matrix.pgver }}-arm64-deb-test-ubuntu-26.04"
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        include: ${{ fromJSON(needs.setup-matrix.outputs.matrix_include_arm64_deb) }}
+      fail-fast: false
+    steps:
+      - name: Download package built on Ubuntu 24.04
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: postgresql_pglinter_${{ matrix.version }}-${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}_arm64.deb
+          path: ./artifacts
+
+      - name: Install PostgreSQL and pglinter
+        env:
+          PG_MAJOR: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl --fail --silent --show-error --location \
+            -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt resolute-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pglinter-pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y "postgresql-${PG_MAJOR}"
+          shopt -s nullglob
+          packages=(./artifacts/*.deb)
+          test "${#packages[@]}" -eq 1
+          test "$(dpkg-deb --field "${packages[0]}" Architecture)" = arm64
+          sudo apt-get install -y "${packages[0]}"
+
+      - name: Load installed extension
+        env:
+          PG_MAJOR: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          pg_bin="/usr/lib/postgresql/${PG_MAJOR}/bin"
+          data="$(mktemp -d)"
+          sudo chown postgres:postgres "$data"
+          sudo -u postgres "$pg_bin/initdb" -D "$data" --auth=trust
+          sudo -u postgres "$pg_bin/pg_ctl" -D "$data" \
+            -o "-c listen_addresses='' -k $data" -w start
+          trap 'sudo -u postgres "$pg_bin/pg_ctl" -D "$data" -m fast -w stop' EXIT
+          sudo -u postgres "$pg_bin/psql" -X -h "$data" -d postgres -v ON_ERROR_STOP=1 \
+            -c 'CREATE EXTENSION pglinter'
+          count="$(sudo -u postgres "$pg_bin/psql" -X -h "$data" -d postgres -At -v ON_ERROR_STOP=1 \
+            -c 'SELECT count(*) FROM pglinter.rules')"
+          test "$count" -gt 0
+          sudo -u postgres "$pg_bin/psql" -X -h "$data" -d postgres -v ON_ERROR_STOP=1 \
+            -c 'SELECT count(*) FROM pglinter.get_violations()'
+
   create-release:
-    needs: test-package
+    needs: [test-package, test-ubuntu-2604-arm64]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
 
@@ -184,7 +245,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Create Release Action
         if: success()
@@ -192,3 +253,14 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           tag: ${{ github.ref_name }}
+
+  publish-pgxn:
+    needs: create-release
+    permissions:
+      contents: read
+    uses: ./.github/workflows/pgxn-publish.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      pgxn_username: ${{ secrets.pgxn_username }}
+      pgxn_password: ${{ secrets.pgxn_password }}
