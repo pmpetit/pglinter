@@ -333,6 +333,17 @@ version resolved in `Cargo.lock`. Initialize pgrx for the desired PostgreSQL
 version with `cargo pgrx init --pgXX /path/to/pg_config`, then use
 `pgxn install --pg_config /path/to/pg_config pglinter`.
 
+The package workflow can be run manually on a branch to build and test packages;
+specify all desired PostgreSQL versions because the default is `pg17`. A branch
+run does not create a release. Release creation requires a tag pointing to the
+intended commit; rerunning a workflow for an older tag does not include later
+workflow fixes.
+
+Release packages are built against the PostgreSQL development files available
+from PGDG at build time. An older PostgreSQL minor release may lack symbols
+required by the package; update PostgreSQL to a current minor release or build
+the extension against the installed server's development files.
+
 ## Documentation
 
 Documentation <https://pglinter.readthedocs.io/en/latest/>

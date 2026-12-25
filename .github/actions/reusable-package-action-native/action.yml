@@ -11,7 +11,7 @@ inputs:
     description: "The tag version"
     required: true
   arch:
-    description: "Target architecture (arm64)"
+    description: "Target architecture (amd64 or arm64)"
     required: false
     default: arm64
   pkgtype:
