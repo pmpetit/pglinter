@@ -323,6 +323,16 @@ cargo pgrx run
 cargo pgrx package
 ```
 
+Stable releases created by the package workflow are also published to PGXN
+after package tests pass. If publication fails, run the **Publish to PGXN**
+workflow manually with the published release tag. The workflow requires the
+`pgxn_username` and `pgxn_password` repository secrets, validates the source
+archive, and reports conflicts if that version already exists on PGXN. Building from the archive
+requires PostgreSQL development files, Rust, and the matching `cargo-pgrx`
+version resolved in `Cargo.lock`. Initialize pgrx for the desired PostgreSQL
+version with `cargo pgrx init --pgXX /path/to/pg_config`, then use
+`pgxn install --pg_config /path/to/pg_config pglinter`.
+
 ## Documentation
 
 Documentation <https://pglinter.readthedocs.io/en/latest/>

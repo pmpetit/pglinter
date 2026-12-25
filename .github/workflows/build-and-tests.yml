@@ -45,6 +45,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test PostgreSQL version selection and PGXN upload
+        if: matrix.pgver == 'pg15'
+        run: |
+          bash tests/test-pg-config.sh
+          bash tests/test-pgxn-upload.sh
+
       - name: Call reusable build action
         uses: ./.github/actions/reusable-build-action
         with:

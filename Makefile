@@ -6,7 +6,18 @@
 ##
 
 PGRX?=cargo pgrx
+ifneq ($(origin PG_CONFIG),undefined)
+PG_CONFIG_MAJOR := $(shell $(PG_CONFIG) --version | sed -nE 's/^PostgreSQL ([0-9]+).*$$/\1/p')
+ifeq ($(PG_CONFIG_MAJOR),)
+$(error Could not determine PostgreSQL version from PG_CONFIG=$(PG_CONFIG))
+endif
+PGVER?=pg$(PG_CONFIG_MAJOR)
+ifneq ($(PGVER),pg$(PG_CONFIG_MAJOR))
+$(error PGVER=$(PGVER) does not match PG_CONFIG PostgreSQL $(PG_CONFIG_MAJOR))
+endif
+else
 PGVER?=$(shell grep 'default = \[".*\"]' Cargo.toml | sed -e 's/.*\["//' | sed -e 's/"].*//')
+endif
 PG_MAJOR_VERSION=$(PGVER:pg%=%)
 
 PGLINTER_MINOR_VERSION ?= $(shell grep '^version *= *' Cargo.toml | sed 's/^version *= *//' | tr -d '\"' | tr -d ' ' )

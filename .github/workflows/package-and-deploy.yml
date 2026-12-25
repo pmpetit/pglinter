@@ -3,8 +3,7 @@
 # So build and test were run during the merge request process.
 # So don't need to run twice the build and test workflow when releasing...
 #
-# Note: PGXN publishing is handled by a separate workflow (pgxn-publish.yml)
-# which automatically triggers when a release is published.
+# PGXN publishing is called after the GitHub release is created.
 
 name: "Package and deploy pglinter."
 
@@ -254,3 +253,14 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           tag: ${{ github.ref_name }}
+
+  publish-pgxn:
+    needs: create-release
+    permissions:
+      contents: read
+    uses: ./.github/workflows/pgxn-publish.yml
+    with:
+      tag: ${{ github.ref_name }}
+    secrets:
+      pgxn_username: ${{ secrets.pgxn_username }}
+      pgxn_password: ${{ secrets.pgxn_password }}

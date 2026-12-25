@@ -1,0 +1,135 @@
+name: "Publish to PGXN"
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: "Published stable release tag"
+        required: true
+        type: string
+    secrets:
+      pgxn_username:
+        required: true
+      pgxn_password:
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Published stable release tag (for example 2.0.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pgxn-publish-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Validate published stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
+            echo "Tag must be a stable version such as 2.0.1" >&2
+            exit 1
+          }
+          release=$(gh release view "$TAG" --json tagName,isDraft,isPrerelease)
+          if ! jq -e --arg tag "$TAG" \
+            '.tagName == $tag and (.isDraft | not) and (.isPrerelease | not)' <<<"$release" >/dev/null; then
+            echo "Release $TAG must be published and stable" >&2
+            exit 1
+          fi
+
+      - name: Checkout workflow scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          path: release-source
+          persist-credentials: false
+
+      - name: Install PostgreSQL and build dependencies
+        run: |
+          set -euo pipefail
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl --fail --silent --show-error \
+            -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" |
+            sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            build-essential clang libclang-dev libssl-dev libreadline-dev zlib1g-dev \
+            libicu-dev pkg-config postgresql-15 postgresql-server-dev-15 \
+            pgxnclient libjson-perl libsemver-perl zip unzip
+
+      - name: Set up Rust and pgrx
+        working-directory: release-source
+        run: |
+          set -euo pipefail
+          rustup update stable --no-self-update
+          rustup default stable
+          pgrx_version=$(cargo metadata --locked --format-version 1 |
+            jq -er '[.packages[] | select(.name == "pgrx") | .version] | unique |
+              if length == 1 then .[0] else error("Expected one pgrx version") end')
+          cargo install --locked --version "$pgrx_version" cargo-pgrx
+          cargo pgrx init --pg15 /usr/lib/postgresql/15/bin/pg_config
+
+      - name: Validate PGXN metadata
+        working-directory: release-source
+        run: |
+          set -euo pipefail
+          validator="$RUNNER_TEMP/pgxn-validator.tar.gz"
+          curl --fail --silent --show-error --location \
+            https://cpan.metacpan.org/authors/id/D/DW/DWHEELER/PGXN-Meta-Validator-v0.16.0.tar.gz \
+            -o "$validator"
+          echo "09242d3a7bb6d60aee6c29a05a159647322988eaf1e57228359dd1396589861f  $validator" | sha256sum --check
+          mkdir "$RUNNER_TEMP/pgxn-validator"
+          tar -xzf "$validator" -C "$RUNNER_TEMP/pgxn-validator" --strip-components=1
+          PERL5LIB="$RUNNER_TEMP/pgxn-validator/lib" \
+            perl "$RUNNER_TEMP/pgxn-validator/bin/validate_pgxn_meta"
+
+      - name: Build source archive
+        run: |
+          bash .github/scripts/package-pgxn.sh \
+            "$GITHUB_WORKSPACE/release-source" "$TAG" \
+            "$RUNNER_TEMP/pglinter-$TAG.zip" "$RUNNER_TEMP/pgxn-dist"
+
+      - name: Install and test the archive
+        run: |
+          set -euo pipefail
+          sudo env "HOME=$HOME" "PATH=$PATH" \
+            "CARGO_HOME=$HOME/.cargo" "RUSTUP_HOME=$HOME/.rustup" \
+            pgxn install --pg_config /usr/lib/postgresql/15/bin/pg_config \
+            --nosudo "$RUNNER_TEMP/pglinter-$TAG.zip"
+          pg_bin=/usr/lib/postgresql/15/bin
+          data=$(mktemp -d)
+          "$pg_bin/initdb" -D "$data" --auth=trust >/dev/null
+          "$pg_bin/pg_ctl" -D "$data" -o "-c listen_addresses='' -k $data" -w start >/dev/null
+          trap '"$pg_bin/pg_ctl" -D "$data" -m fast -w stop >/dev/null' EXIT
+          "$pg_bin/psql" -X -h "$data" -d postgres -v ON_ERROR_STOP=1 \
+            -c 'CREATE EXTENSION pglinter' \
+            -c 'SELECT count(*) FROM pglinter.get_violations()'
+          if [[ -f "$GITHUB_WORKSPACE/release-source/sql/pglinter--2.0.0--2.0.1.sql" ]]; then
+            "$pg_bin/psql" -X -h "$data" -d postgres -v ON_ERROR_STOP=1 \
+              -c "SELECT 1 / count(*) FROM pg_extension_update_paths('pglinter') WHERE source = '2.0.0' AND target = '2.0.1' AND path IS NOT NULL"
+          fi
+
+      - name: Publish to PGXN
+        env:
+          PGXN_USERNAME: ${{ secrets.pgxn_username }}
+          PGXN_PASSWORD: ${{ secrets.pgxn_password }}
+        run: bash .github/scripts/upload-pgxn.sh "$RUNNER_TEMP/pglinter-$TAG.zip" "$TAG"
