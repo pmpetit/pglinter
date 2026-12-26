@@ -61,9 +61,9 @@ b012_disabled
 t
 (1 row)
 SELECT pglinter.enable_all_rules() AS rules_enabled;
-NOTICE:  ✅ Enabled 1 rule(s)
+NOTICE:  ✅ Enabled 2 rule(s)
 rules_enabled
-1
+2
 (1 row)
 SELECT pglinter.is_rule_enabled('B012') AS b012_enabled_by_enable_all;
 b012_enabled_by_enable_all
@@ -71,9 +71,9 @@ t
 (1 row)
 -- Isolate B012 and verify its original threshold.
 SELECT pglinter.disable_all_rules() AS all_rules_disabled;
-NOTICE:  🔴 Disabled 22 rule(s)
+NOTICE:  🔴 Disabled 23 rule(s)
 all_rules_disabled
-22
+23
 (1 row)
 SELECT pglinter.enable_rule('B012') AS b012_enabled;
 NOTICE:  ✅ Rule B012 has been enabled

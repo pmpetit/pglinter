@@ -73,6 +73,7 @@ REGRESS_TESTS+= b012_composite_pk
 REGRESS_TESTS+= b013_trigger_row_by_row
 REGRESS_TESTS+= b013_trigger_row_by_row_with_clause
 REGRESS_TESTS+= b014_non_surrogate_pk
+REGRESS_TESTS+= b015_timestamp_without_timezone
 REGRESS_TESTS+= s001_schema_with_default_role_not_granted
 REGRESS_TESTS+= s002_schema_prefixed_or_suffixed_with_envt
 REGRESS_TESTS+= s003_public_schema
