@@ -754,7 +754,7 @@ WHERE c.relkind IN ('r', 'p')
         'pg_toast', 'pg_catalog', 'information_schema', 'pglinter',
         '_timescaledb', 'timescaledb'
     )
-    AND n.nspname NOT LIKE 'pg_temp%'
+    AND c.relpersistence <> 't'
     AND NOT EXISTS (
         SELECT 1
         FROM pg_depend d

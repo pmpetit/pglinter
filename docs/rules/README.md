@@ -586,9 +586,13 @@ The rule excludes system catalogs, template/temp schemas, dropped columns,
 and tables owned by PostgreSQL extensions. `timestamptz`, `date`, and other
 column types are not reported.
 
-B015 is disabled by default because local wall-clock timestamps can be
-intentional. Enable it explicitly for databases where timezone-aware values
-are preferred:
+B015 is disabled by default on new installations because local wall-clock
+timestamps can be intentional. Existing installations do not acquire this rule
+through the current 2.0.0-to-2.0.1 upgrade; `enable_rule('B015')` returns false
+when the rule is absent.
+
+Where B015 is installed, enable it explicitly if timezone-aware values are
+preferred:
 
 ```sql
 SELECT pglinter.enable_rule('B015');
