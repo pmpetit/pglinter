@@ -19,7 +19,7 @@ Database linting and analysis for PostgreSQL
 Since v2, pglinter does not generate SARIF output. It returns the violating
 PostgreSQL objects and their rule codes through `pglinter.get_violations()`.
 
-The project has a **rule-based approach** to database analysis. This means you can enable or disable specific rules and configure thresholds to match your organization's standards and requirements.
+The project has a **rule-based approach** to database analysis. You can enable or disable specific rules to match your organization's requirements.
 
 The main goal of this extension is to offer **database quality by design**. We believe that database analysis should be integrated into your development workflow, allowing teams to catch potential issues early in the development cycle.
 
@@ -27,40 +27,52 @@ The main goal of this extension is to offer **database quality by design**. We b
 
 * **Performance Analysis**: Detect unused indexes, missing indexes.
 * **Schema Validation**: Check for proper primary keys, foreign key indexing, and schema design
-* **Security Auditing**: Identify potential security risks and configuration issues
+* **Security Auditing**: Identify potential schema privilege issues
 * **Violation Objects**: Lists PostgreSQL objects reported by enabled rules
-* **Configurable Rules**: Enable/disable rules and adjust thresholds based on your needs
+* **Configurable Rules**: Enable or disable rules based on your needs
 
 ## Rule Categories
 
-PG Linter organizes its analysis rules into four main categories:
+PG Linter organizes its analysis rules into three main categories:
 
 ### Base Rules (B-series)
 
-Database-wide checks that analyze overall database health and structure. This type of overview is intended more for non-developers and provides a comprehensive perspective on the database as a whole.
-Individual object names are not important in this context.
+Database-wide checks that report affected tables, indexes, columns and other objects:
 
 * **B001**: Tables without primary keys
 * **B002**: Redundant indexes
 * **B003**: Tables without indexes on foreign keys
 * **B004**: Unused indexes
-* **B005**: Unsecured public schema
-* **B006**: Tables with uppercase names/columns
+* **B005**: Objects with uppercase names
+* **B006**: Tables never selected
+* **B007**: Foreign keys outside their schema
+* **B008**: Foreign key type mismatches
+* **B009**: Tables sharing a trigger function
+* **B010**: Objects using reserved keywords
+* **B011**: Multiple table owners in a schema
+* **B012**: Primary keys with more than four columns
+* **B013**: Trigger functions with unbounded cursors
+* **B014**: Potentially non-surrogate primary keys
+* **B015**: Columns using timestamp without time zone
 
 ### Cluster Rules (C-series)
 
-PostgreSQL cluster configuration checks:
+PostgreSQL cluster configuration rule definitions. They currently have no
+violation query and do not report findings:
 
-* **C001**: Memory configuration issues (max_connections * work_mem > available RAM)
-* **C002**: Insecure pg_hba.conf entries
-* **C003**: MD5 password encryption (deprecated, blocks PG18+ upgrades)
+* **C001**: `trust` authentication in `pg_hba.conf`
+* **C002**: `trust` or `password` authentication in `pg_hba.conf`
+* **C003**: `password_encryption` set to `md5`
 
 ### Schema Rules (S-series)
 
 Schema-level checks:
 
-* **S001**: Schemas without proper privileges
-* **S002**: Schemas with public privileges
+* **S001**: Schemas without default role grants
+* **S002**: Environment-prefixed or suffixed schemas
+* **S003**: Schemas with public CREATE privileges
+* **S004**: Schemas owned by internal roles or superusers
+* **S005**: Schema and table owner mismatches
 
 ## Quick Start
 
@@ -95,7 +107,7 @@ Schema-level checks:
 
 ## Documentation Structure
 
-* **[Configuration](configure.md)**: How to configure rules and thresholds
+* **[Configuration](configure.md)**: How to configure rules
 * **[Functions Reference](functions/README.md)**: Complete function reference
 * **[Rule Reference](rules/README.md)**: Detailed description of all rules
 * **[How-To Guides](how-to/README.md)**: Practical guides for common scenarios
