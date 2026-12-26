@@ -686,7 +686,53 @@ WHERE
         'change password_encryption parameter to scram-sha-256 (ALTER SYSTEM SET password_encryption = ''scram-sha-256'' ). Warning, you will need to reset all passwords after this parameter is updated.'
     ],
     NULL
+),
+(
+    'PotentiallyNonSurrogatePrimaryKey', 'B014', 'TABLE',
+    'table with a potentially non-surrogate primary key',
+    ARRAY[
+        'Review whether the primary key represents a business identifier or an intentional association.',
+        'Keep the existing key when it is appropriate for the data model.'
+    ],
+    $q$WITH RECURSIVE business_types AS (
+    SELECT oid
+    FROM pg_type
+    WHERE oid IN (
+        'pg_catalog.text'::regtype, 'pg_catalog.varchar'::regtype,
+        'pg_catalog.bpchar'::regtype, 'pg_catalog.date'::regtype,
+        'pg_catalog.inet'::regtype, 'pg_catalog.cidr'::regtype,
+        'pg_catalog.numeric'::regtype
+    )
+    UNION ALL
+    SELECT domain_type.oid
+    FROM pg_type domain_type
+    JOIN business_types base_type ON domain_type.typbasetype = base_type.oid
+    WHERE domain_type.typtype = 'd'
+)
+SELECT
+    'pg_class'::regclass::oid AS classid,
+    c.oid AS objid,
+    0 AS objsubid
+FROM pg_constraint pk
+JOIN pg_class c ON c.oid = pk.conrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE pk.contype = 'p'
+    AND c.relkind IN ('r', 'p')
+    AND n.nspname NOT IN (
+        'pg_toast', 'pg_catalog', 'information_schema', 'pglinter', '_timescaledb', 'timescaledb'
+    )
+    AND (
+        cardinality(pk.conkey) > 1
+        OR EXISTS (
+            SELECT 1
+            FROM pg_attribute a
+            JOIN business_types bt ON bt.oid = a.atttypid
+            WHERE a.attrelid = c.oid AND a.attnum = pk.conkey[1]
+        )
+    )$q$
 );
+
+UPDATE pglinter.rules SET enable = false WHERE code = 'B012';
 
 
 -- =============================================================================
@@ -774,4 +820,8 @@ INSERT INTO pglinter.rule_messages (code, rule_msg) VALUES
 (
     'B013',
     '{"severity": "WARNING", "message": "{object} uses a trigger function, that uses a cursor and a row by row processing, without any WHERE clause. Fired trigger can cause performance issues.", "advices": "If possible avoid row by row processing. Use base processing instead. If not possible, then add a where clause to limit the number of returned rows.", "infos": ["How to fix: remove the cursor or add a where clause to the cursor. {object}."]}'
+),
+(
+    'B014',
+    '{"severity": "WARNING", "message": "{object} has a potentially non-surrogate primary key.", "advices": "Review the key in the context of the data model; natural and composite keys may be intentional.", "infos": ["Composite keys and certain business types are indicators, not proof."]}'
 );
