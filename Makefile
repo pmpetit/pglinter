@@ -193,6 +193,8 @@ endif
 
 test:
 	$(PGRX) test $(PGVER) $(RELEASE_OPT)
+	$(MAKE) install
+	$(MAKE) installcheck
 
 start:
 	$(PGRX) start $(PGVER)
