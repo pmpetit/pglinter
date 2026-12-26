@@ -730,9 +730,43 @@ WHERE pk.contype = 'p'
             WHERE a.attrelid = c.oid AND a.attnum = pk.conkey[1]
         )
     )$q$
+),
+(
+    'TimestampWithoutTimeZone', 'B015', 'TABLE',
+    'column using timestamp without time zone',
+    ARRAY[
+        'Use timestamp with time zone (timestamptz) unless wall-clock semantics are intentional.',
+        'Review data and application assumptions before migrating existing columns.'
+    ],
+    $q$-- Returns classid, objid, objsubid for columns using timestamp without time zone
+SELECT
+    'pg_class'::regclass::oid AS classid,
+    c.oid AS objid,
+    a.attnum AS objsubid
+FROM pg_attribute a
+JOIN pg_class c ON c.oid = a.attrelid
+JOIN pg_namespace n ON n.oid = c.relnamespace
+WHERE c.relkind IN ('r', 'p')
+    AND a.attnum > 0
+    AND NOT a.attisdropped
+    AND a.atttypid = 'pg_catalog.timestamp'::regtype
+    AND n.nspname NOT IN (
+        'pg_toast', 'pg_catalog', 'information_schema', 'pglinter',
+        '_timescaledb', 'timescaledb'
+    )
+    AND c.relpersistence <> 't'
+    AND NOT EXISTS (
+        SELECT 1
+        FROM pg_depend d
+        JOIN pg_extension e ON e.oid = d.refobjid
+        WHERE d.classid = 'pg_class'::regclass
+            AND d.objid = c.oid
+            AND d.deptype = 'e'
+    )$q$
 );
 
 UPDATE pglinter.rules SET enable = false WHERE code = 'B012';
+UPDATE pglinter.rules SET enable = false WHERE code = 'B015';
 
 
 -- =============================================================================
@@ -824,4 +858,8 @@ INSERT INTO pglinter.rule_messages (code, rule_msg) VALUES
 (
     'B014',
     '{"severity": "WARNING", "message": "{object} has a potentially non-surrogate primary key.", "advices": "Review the key in the context of the data model; natural and composite keys may be intentional.", "infos": ["Composite keys and certain business types are indicators, not proof."]}'
+),
+(
+    'B015',
+    '{"severity": "WARNING", "message": "{object} uses timestamp without time zone.", "advices": "Use timestamp with time zone (timestamptz) unless local wall-clock semantics are intentional.", "infos": ["How to fix: ALTER TABLE ... ALTER COLUMN ... TYPE timestamptz; review timezone assumptions before migration."]}'
 );

@@ -1,0 +1,73 @@
+-- B015 detects timestamp (timestamp without time zone) columns.
+CREATE EXTENSION pglinter;
+SELECT code, scope, enable
+FROM pglinter.rules
+WHERE code = 'B015';
+ code | scope | enable 
+------+-------+--------
+ B015 | TABLE | f
+(1 row)
+
+SELECT pglinter.disable_all_rules() AS all_rules_disabled;
+NOTICE:  🔴 Disabled 21 rule(s)
+ all_rules_disabled 
+--------------------
+                 21
+(1 row)
+
+SELECT pglinter.enable_rule('B015') AS b015_enabled;
+NOTICE:  ✅ Rule B015 has been enabled
+ b015_enabled 
+--------------
+ t
+(1 row)
+
+CREATE SCHEMA b015_test;
+CREATE SCHEMA _timescaledb;
+CREATE TABLE b015_test.naive_columns (
+    id integer,
+    created_at timestamp,
+    updated_at timestamp without time zone,
+    zoned_at timestamptz,
+    date_only date
+);
+CREATE TABLE b015_test.partitioned (
+    created_at timestamp,
+    region text,
+    PRIMARY KEY (created_at, region)
+) PARTITION BY LIST (region);
+CREATE TABLE b015_test.partition_one
+PARTITION OF b015_test.partitioned
+FOR VALUES IN ('one');
+CREATE TABLE b015_test.dropped_column (
+    old_value timestamp,
+    current_value integer
+);
+ALTER TABLE b015_test.dropped_column DROP COLUMN old_value;
+CREATE TABLE _timescaledb.excluded_table (
+    created_at timestamp
+);
+SELECT
+    (pg_identify_object(classid, objid, objsubid)).type AS object_type,
+    (pg_identify_object(classid, objid, objsubid)).identity COLLATE "C" AS object_identity,
+    message::jsonb -> 'rule_msg' ->> 'severity' AS severity,
+    message::jsonb -> 'rule_msg' ->> 'message' LIKE '%uses timestamp without time zone.%' AS expected_message
+FROM pglinter.get_violations()
+WHERE rule_code = 'B015'
+ORDER BY object_identity;
+ object_type  |          object_identity           | severity | expected_message 
+--------------+------------------------------------+----------+------------------
+ table column | b015_test.naive_columns.created_at | WARNING  | t
+ table column | b015_test.naive_columns.updated_at | WARNING  | t
+ table column | b015_test.partition_one.created_at | WARNING  | t
+ table column | b015_test.partitioned.created_at   | WARNING  | t
+(4 rows)
+
+DROP SCHEMA b015_test CASCADE;
+NOTICE:  drop cascades to 3 other objects
+DETAIL:  drop cascades to table b015_test.naive_columns
+drop cascades to table b015_test.partitioned
+drop cascades to table b015_test.dropped_column
+DROP SCHEMA _timescaledb CASCADE;
+NOTICE:  drop cascades to table _timescaledb.excluded_table
+DROP EXTENSION pglinter;
