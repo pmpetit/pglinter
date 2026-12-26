@@ -16,6 +16,9 @@ Database linting and analysis for PostgreSQL
 
 `pglinter` is a PostgreSQL extension that analyzes your database for potential issues, performance problems, and best practice violations. Written in Rust using pgrx, it provides deep integration with PostgreSQL for efficient database analysis.
 
+Since v2, pglinter does not generate SARIF output. It returns the violating
+PostgreSQL objects and their rule codes through `pglinter.get_violations()`.
+
 The project has a **rule-based approach** to database analysis. This means you can enable or disable specific rules and configure thresholds to match your organization's standards and requirements.
 
 The main goal of this extension is to offer **database quality by design**. We believe that database analysis should be integrated into your development workflow, allowing teams to catch potential issues early in the development cycle.
@@ -25,7 +28,7 @@ The main goal of this extension is to offer **database quality by design**. We b
 * **Performance Analysis**: Detect unused indexes, missing indexes.
 * **Schema Validation**: Check for proper primary keys, foreign key indexing, and schema design
 * **Security Auditing**: Identify potential security risks and configuration issues
-* **SARIF Output**: Industry-standard reporting format compatible with modern CI/CD tools
+* **Violation Objects**: Lists PostgreSQL objects reported by enabled rules
 * **Configurable Rules**: Enable/disable rules and adjust thresholds based on your needs
 
 ## Rule Categories
@@ -101,7 +104,7 @@ Schema-level checks:
 
 pglinter is designed to integrate seamlessly into your development workflow:
 
-* **CI/CD Pipelines**: Use SARIF output with GitHub Actions, GitLab CI, or other tools
+* **CI/CD Pipelines**: Query `pglinter.get_violations()` and consume the returned rule/object list
 * **Database Migrations**: Run checks after schema changes
 * **Monitoring**: Schedule regular database health checks
 * **Code Reviews**: Include database analysis in your review process

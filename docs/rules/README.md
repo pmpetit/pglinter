@@ -2,6 +2,9 @@
 
 Complete reference for all PG Linter rules, organized by category with detailed descriptions, examples, and remediation guidance based on the actual rules defined in `sql/rules.sql`.
 
+Since pglinter v2, rules return lists of violating PostgreSQL objects through
+`pglinter.get_violations()`. SARIF output is no longer generated.
+
 ## Rule Categories
 
 PG Linter organizes analysis rules into three main categories:
