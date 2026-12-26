@@ -10,11 +10,11 @@
 - **Language**: Rust 1.88.0+
 - **Framework**: pgrx 0.16.1 (PostgreSQL extension framework)
 - **PostgreSQL Support**: Versions 13-18 (including 18beta2)
-- **Output Format**: SARIF (Static Analysis Results Interchange Format)
+- **Output Format**: Rule codes with violating PostgreSQL object locations
 
 ### Project Structure
 - `src/lib.rs`: Main entry point and PostgreSQL function definitions
-- `src/execute_rules.rs`: Rule execution engine and SARIF output generation
+- `src/execute_rules.rs`: Rule execution engine and violation collection
 - `src/manage_rules.rs`: Rule configuration management
 - `src/fixtures.rs`: Test data and fixtures
 - `tests/sql/`: SQL test files for rule validation
@@ -45,7 +45,7 @@
 2. **Configuration**: Rules should be configurable via database settings
 3. **Documentation**: Include clear descriptions and examples
 4. **Testing**: Add comprehensive SQL tests in `tests/sql/`
-5. **SARIF Output**: Ensure proper SARIF format with locations and severity
+5. **Violation Output**: Return rule codes with affected PostgreSQL objects
 
 ### Code Review Focus Areas
 
@@ -64,7 +64,7 @@
 #### Correctness
 - Verify rule logic against PostgreSQL documentation
 - Test edge cases and boundary conditions
-- Validate SARIF output format compliance
+- Validate violation object locations and rule codes
 - Check PostgreSQL version compatibility
 
 #### Code Quality
@@ -83,7 +83,7 @@
 ### Documentation Requirements
 1. **Function Documentation**: Document all public functions with examples
 2. **Rule Documentation**: Include purpose, configuration, and examples
-3. **SARIF Schema**: Maintain documentation for output format
+3. **Violation Output**: Document the rule/object result format
 4. **Configuration**: Document all configurable parameters
 
 ### Git & PR Guidelines
@@ -102,9 +102,9 @@
 
 ### Rule Implementation
 ```rust
-pub fn check_rule_name() -> Result<Vec<SarifResult>, String> {
+pub fn check_rule_name() -> Result<Vec<ViolationLocation>, String> {
     // Rule logic here
-    // Return SARIF-compatible results
+    // Return PostgreSQL object locations
 }
 ```
 

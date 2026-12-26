@@ -11,7 +11,7 @@ pglinter is a PostgreSQL linter that analyzes your database for potential issues
 
 - **Better Performance**: Native Rust performance vs Python
 - **Deep Integration**: Runs directly inside PostgreSQL using pgrx
-- **SARIF Output**: Industry-standard Static Analysis Results Interchange Format
+- **Violation Objects**: List of PostgreSQL objects reported by enabled rules
 - **Extensible Rules**: Easy to add new rules using Rust traits
 
 ## PostgreSQL Compatibility
@@ -30,7 +30,7 @@ pglinter supports PostgreSQL 15 through 19 with pgrx 0.20.1.
 
 1. **Rule Engine** (`rule_engine.rs`): Core engine that executes rules
 2. **Rule Trait**: Common interface for all rules
-3. **SARIF Generator**: Creates standardized output format
+3. **Violation Collector**: Returns rule codes and affected PostgreSQL objects
 4. **Configuration**: Database-stored rule configurations
 
 ## Installation
@@ -260,36 +260,19 @@ SELECT pglinter.import_rules_from_yaml('yaml...');   -- Import rules from YAML
 
 Adding a new rule is straightforward. For a comprehensive step-by-step guide, see the [How to Create Rules Tutorial](https://pglinter.readthedocs.io/en/latest/tutorial/how_to_create_rules/) in the documentation.
 
-## SARIF Output
+## Output Since v2
 
-Results are generated in SARIF 2.1.0 format:
+Since pglinter v2, results are not exported as SARIF. The extension returns
+the enabled rule violations as a list of PostgreSQL objects:
 
-```json
-{
-  "version": "2.1.0",
-  "runs": [{
-    "tool": {
-      "driver": {
-        "name": "pglinter",
-        "version": "1.0.0"
-      }
-    },
-    "results": [{
-      "ruleId": "B001",
-      "level": "warning",
-      "message": {
-        "text": "5 tables without primary key exceed threshold: 10%"
-      },
-      "locations": [{
-        "physicalLocation": {
-          "artifactLocation": {
-            "uri": "database"
-          }
-        }
-      }]
-    }]
-  }]
-}
+```sql
+SELECT
+    rule_code,
+    (pg_identify_object(classid, objid, objsubid)).type AS object_type,
+    (pg_identify_object(classid, objid, objsubid)).schema AS object_schema,
+    (pg_identify_object(classid, objid, objsubid)).name AS object_name,
+    (pg_identify_object(classid, objid, objsubid)).identity AS object_identity
+FROM pglinter.get_violations();
 ```
 
 ## Conversion from Python
@@ -307,7 +290,7 @@ This Rust implementation maintains compatibility with the original Python pglint
 
 1. **Rule Logic**: Direct translation of Python rule logic to Rust
 2. **Configuration**: Database-stored instead of YAML files
-3. **Output Format**: Same SARIF 2.1.0 format
+3. **Output Format**: List of rule codes and violating PostgreSQL objects
 4. **API**: PostgreSQL functions instead of CLI interface
 
 ## Development

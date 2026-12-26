@@ -34,8 +34,7 @@ SELECT pglinter.disable_rule('B004');
 ```sql
 -- Disable all base rules
 SELECT pglinter.disable_rule(rule_code)
-FROM pglinter.show_rules()
-WHERE rule_code LIKE 'B%';
+FROM (SELECT code AS rule_code FROM pglinter.rules WHERE code LIKE 'B%') AS base_rules;
 
 
 ```
@@ -275,14 +274,14 @@ For development, you might want to be more permissive:
 
 ```sql
 -- Disable strict rules that might not apply during development
-SELECT pglinter.disable_rule('B005'); -- Public schema security
-SELECT pglinter.disable_rule('T009'); -- Role grants
-SELECT pglinter.disable_rule('T010'); -- Reserved keywords
+SELECT pglinter.disable_rule('B005'); -- Uppercase object names
+SELECT pglinter.disable_rule('S003'); -- Public schema creation privileges
+SELECT pglinter.disable_rule('B010'); -- Reserved keywords
 ```
 
 ### Production Environment
 
-For production, enable all security and performance rules:
+For production, enable the relevant rules:
 
 ```sql
 -- Ensure all critical rules are enabled
@@ -290,11 +289,11 @@ SELECT pglinter.enable_rule('B001'); -- Primary keys
 SELECT pglinter.enable_rule('B002'); -- Redundant indexes
 SELECT pglinter.enable_rule('B003'); -- FK indexing
 SELECT pglinter.enable_rule('B004'); -- Unused indexes
-SELECT pglinter.enable_rule('B005'); -- Schema security
-SELECT pglinter.enable_rule('C001'); -- Memory configuration
-SELECT pglinter.enable_rule('C002'); -- pg_hba security
-SELECT pglinter.enable_rule('C003'); -- MD5 password encryption
+SELECT pglinter.enable_rule('B005'); -- Uppercase object names
+SELECT pglinter.enable_rule('S003'); -- Public schema creation privileges
 ```
+
+C001–C003 have no violation query and currently report no findings, even when enabled.
 
 ## Advanced Configuration
 
@@ -335,7 +334,7 @@ psql -d mydb -f pglinter_config_backup.sql
 
 1. **Environment-Specific Config**: Use different configurations for dev/test/prod
 2. **Version Control**: Store configuration scripts in version control
-3. **Regular Reviews**: Periodically review and adjust thresholds
+3. **Regular Reviews**: Periodically review enabled rules
 4. **Documentation**: Document any custom configurations for your team
 5. **Testing**: Test configuration changes in non-production environments first
 
@@ -345,9 +344,9 @@ psql -d mydb -f pglinter_config_backup.sql
 
 ```sql
 -- Verify which rules are enabled
-SELECT rule_code, enabled
-FROM pglinter.show_rules()
-ORDER BY rule_code;
+SELECT code, enable
+FROM pglinter.rules
+ORDER BY code;
 
 -- Test a specific rule
 SELECT * FROM pglinter.get_violations() WHERE rule_code = 'B001';
@@ -356,9 +355,8 @@ SELECT * FROM pglinter.get_violations() WHERE rule_code = 'B001';
 ### Reset to Defaults
 
 ```sql
--- Re-enable all rules (default state)
-SELECT pglinter.enable_rule(rule_code)
-FROM pglinter.show_rules();
+-- Enable every rule, including those disabled by default
+SELECT pglinter.enable_all_rules();
 ```
 
 ### Configuration Conflicts

@@ -2,6 +2,9 @@
 
 Complete reference for all PG Linter rules, organized by category with detailed descriptions, examples, and remediation guidance based on the actual rules defined in `sql/rules.sql`.
 
+Since pglinter v2, rules return lists of violating PostgreSQL objects through
+`pglinter.get_violations()`. SARIF output is no longer generated.
+
 ## Rule Categories
 
 PG Linter organizes analysis rules into three main categories:
@@ -18,12 +21,12 @@ Database-wide checks that analyze overall database health and structure.
 
 **Rule Code**: B001
 **Name**: HowManyTableWithoutPrimaryKey
-**Severity**: Warning at 20%, Error at 80%
+**Severity**: Warning
 **Scope**: BASE
 
-**Description**: Count number of tables without primary key.
+**Description**: Reports tables without a primary key.
 
-**Message Template**: `{0}/{1} table(s) without primary key exceed the {2} threshold: {3}%.`
+**Message Template**: `{object} does not have a primary key.`
 
 **Why This Matters**:
 
@@ -34,7 +37,7 @@ Database-wide checks that analyze overall database health and structure.
 
 **How to Fix**:
 
-- Create a primary key or change warning/error threshold
+- Create a primary key where appropriate
 
 **SQL Example**:
 
@@ -52,12 +55,12 @@ ALTER TABLE user_roles ADD PRIMARY KEY (user_id, role_id);
 
 **Rule Code**: B002
 **Name**: HowManyRedudantIndex
-**Severity**: Warning at 20%, Error at 80%
+**Severity**: Warning
 **Scope**: BASE
 
-**Description**: Count number of redundant index vs nb index.
+**Description**: Reports redundant indexes.
 
-**Message Template**: `{0}/{1} redundant(s) index exceed the {2} threshold: {3}%.`
+**Message Template**: `{object} is a redundant index.`
 
 **Why This Matters**:
 
@@ -68,17 +71,15 @@ ALTER TABLE user_roles ADD PRIMARY KEY (user_id, role_id);
 
 **How to Fix**:
 
-- Remove duplicated index or check if a constraint does not create a redundant index, or change warning/error threshold
+- Remove duplicated indexes or check whether a constraint creates a redundant index
 
 **SQL Example**:
 
 ```sql
--- Find potentially redundant indexes
-SELECT schemaname, tablename, indexname, idx_scan
-FROM pg_stat_user_indexes
-WHERE idx_scan = 0;
+-- Inspect the rule findings before deciding whether to drop an index
+SELECT * FROM pglinter.get_violations() WHERE rule_code = 'B002';
 
--- Drop redundant index
+-- Drop a confirmed redundant index
 DROP INDEX idx_users_email_duplicate;
 ```
 
@@ -88,12 +89,12 @@ DROP INDEX idx_users_email_duplicate;
 
 **Rule Code**: B003
 **Name**: HowManyTableWithoutIndexOnFk
-**Severity**: Warning at 20%, Error at 80%
+**Severity**: Warning
 **Scope**: BASE
 
-**Description**: Count number of tables without index on foreign key.
+**Description**: Reports foreign key constraints without a matching index.
 
-**Message Template**: `{0}/{1} table(s) without index on foreign key exceed the {2} threshold: {3}%.`
+**Message Template**: `{object} does not have an index on its foreign key.`
 
 **Why This Matters**:
 
@@ -103,7 +104,7 @@ DROP INDEX idx_users_email_duplicate;
 
 **How to Fix**:
 
-- Create a index on foreign key or change warning/error threshold
+- Create an index on the foreign key
 
 **SQL Example**:
 
@@ -121,12 +122,12 @@ CREATE INDEX idx_order_items_order_product ON order_items (order_id, product_id)
 
 **Rule Code**: B004
 **Name**: HowManyUnusedIndex
-**Severity**: Warning at 20%, Error at 80%
+**Severity**: Warning
 **Scope**: BASE
 
-**Description**: Count number of unused index vs nb index (base on pg_stat_user_indexes, indexes associated to unique constraints are discard.)
+**Description**: Reports indexes with no recorded scans, excluding primary and unique indexes.
 
-**Message Template**: `{0}/{1} unused index exceed the {2} threshold: {3}%`
+**Message Template**: `{object} is an unused index.`
 
 **Why This Matters**:
 
@@ -136,7 +137,7 @@ CREATE INDEX idx_order_items_order_product ON order_items (order_id, product_id)
 
 **How to Fix**:
 
-- Remove unused index or change warning/error threshold
+- Review index usage and remove unnecessary indexes
 
 **SQL Example**:
 
@@ -156,12 +157,12 @@ DROP INDEX idx_unused_column;
 
 **Rule Code**: B005
 **Name**: HowManyObjectsWithUppercase
-**Severity**: Warning at 20%, Error at 80%
+**Severity**: Warning
 **Scope**: BASE
 
-**Description**: Count number of objects with uppercase in name or in columns.
+**Description**: Reports objects with uppercase names, including columns.
 
-**Message Template**: `{0}/{1} object(s) using uppercase for name or columns exceed the {2} threshold: {3}%.`
+**Message Template**: `{object} uses uppercase characters.`
 
 **Why This Matters**:
 
@@ -189,12 +190,13 @@ ALTER TABLE users RENAME COLUMN "FirstName" TO first_name;
 
 **Rule Code**: B006
 **Name**: HowManyTablesNeverSelected
-**Severity**: Warning at 20%, Error at 80%
+**Severity**: Warning
 **Scope**: BASE
 
-**Description**: Count number of table(s) that has never been selected.
+**Description**: Reports tables with recorded inserts but no recorded scans,
+updates, or deletes.
 
-**Message Template**: `{0}/{1} table(s) are never selected the {2} threshold: {3}%.`
+**Message Template**: `{object} has never been selected.`
 
 **Why This Matters**:
 
@@ -212,7 +214,11 @@ ALTER TABLE users RENAME COLUMN "FirstName" TO first_name;
 -- Check table usage statistics
 SELECT schemaname, tablename, seq_scan, idx_scan, n_tup_ins, n_tup_upd
 FROM pg_stat_user_tables
-WHERE seq_scan = 0 AND idx_scan = 0;
+WHERE COALESCE(seq_scan, 0) = 0
+  AND COALESCE(idx_scan, 0) = 0
+  AND n_tup_ins > 0
+  AND COALESCE(n_tup_upd, 0) = 0
+  AND COALESCE(n_tup_del, 0) = 0;
 ```
 
 ---
@@ -221,12 +227,12 @@ WHERE seq_scan = 0 AND idx_scan = 0;
 
 **Rule Code**: B007
 **Name**: HowManyTablesWithFkOutsideSchema
-**Severity**: Warning at 20%, Error at 80%
+**Severity**: Warning
 **Scope**: BASE
 
-**Description**: Count number of tables with foreign keys outside their schema.
+**Description**: Reports foreign keys referencing a table in another schema.
 
-**Message Template**: `{0}/{1} table(s) with foreign keys outside schema exceed the {2} threshold: {3}%.`
+**Message Template**: `{object} has foreign keys outside its schema.`
 
 **Why This Matters**:
 
@@ -263,12 +269,12 @@ WHERE
 
 **Rule Code**: B008
 **Name**: HowManyTablesWithFkMismatch
-**Severity**: Warning at 1%, Error at 80%
+**Severity**: Warning
 **Scope**: BASE
 
-**Description**: Count number of tables with foreign keys that do not match the key reference type.
+**Description**: Reports foreign key columns whose type differs from the referenced column.
 
-**Message Template**: `{0}/{1} table(s) with foreign key mismatch exceed the {2} threshold: {3}%.`
+**Message Template**: `{object} has a foreign key type mismatch.`
 
 **Why This Matters**:
 
@@ -310,12 +316,12 @@ AND col1.data_type != col2.data_type;
 
 **Rule Code**: B009
 **Name**: HowManyTablesWithSameTrigger
-**Severity**: Warning at 20%, Error at 80%
+**Severity**: Warning
 **Scope**: BASE
 
-**Description**: Count number of tables using the same trigger vs nb table with their own triggers.
+**Description**: Reports triggers sharing a function across tables.
 
-**Message Template**: `{0}/{1} table(s) using the same trigger function exceed the {2} threshold: {3}%.`
+**Message Template**: `{object} shares a trigger function with other tables.`
 
 **Why This Matters**:
 
@@ -354,12 +360,12 @@ HAVING count(DISTINCT table_name) > 1;
 
 **Rule Code**: B010
 **Name**: HowManyTablesWithReservedKeywords
-**Severity**: Warning at 20%, Error at 80%
+**Severity**: Warning
 **Scope**: BASE
 
-**Description**: Count number of database objects using reserved keywords in their names.
+**Description**: Reports database objects using reserved keywords in their names.
 
-**Message Template**: `{0}/{1} object(s) using reserved keywords exceed the {2} threshold: {3}%.`
+**Message Template**: `{object} uses a reserved SQL keyword as its name.`
 
 **Why This Matters**:
 
@@ -392,12 +398,12 @@ ALTER TABLE "order" RENAME TO customer_order;
 
 **Rule Code**: B011
 **Name**: SeveralTableOwnerInSchema
-**Severity**: Warning at 1%, Error at 80%
+**Severity**: Warning
 **Scope**: BASE
 
 **Description**: In a schema there are several tables owned by different owners.
 
-**Message Template**: `{0}/{1} schemas have tables owned by different owners. Exceed the {2} threshold: {3}%.`
+**Message Template**: `{object} schema has tables with different owners.`
 
 **Why This Matters**:
 
@@ -432,7 +438,7 @@ ALTER TABLE schema_name.table2 OWNER TO schema_owner_role;
 
 **Rule Code**: B012
 **Name**: CompositePrimaryKeyTooManyColumns
-**Severity**: Warning at 1%, Error at 80%
+**Severity**: Warning
 **Scope**: BASE
 
 **Description** Detect tables with composite primary keys involving more than 4 columns. This rule checks for tables with composite primary keys involving more than 4 columns. Having such a composite key is considered problematic.
@@ -449,7 +455,7 @@ If B012 and B014 are both enabled, a table can produce a finding from each
 rule. `pglinter.enable_all_rules()` also enables B012. Existing installations
 retain their current rule configuration.
 
-**Message Template** `{0} table(s) have composite primary keys with more than 4 columns. Object list:\n{4}`
+**Message Template**: `{object} has a composite primary key with more than 4 columns.`
 
 **Why This Matters**:
 
@@ -481,12 +487,13 @@ HAVING COUNT(kcu.column_name) > 4;
 
 **Rule Code**: B013
 **Name**: HowManyTablesWithRowByRowTriggerWithoutWhereClause
-**Severity**: Warning at 20%, Error at 80%
+**Severity**: Warning
 **Scope**: BASE
 
-**Description**: Count number of tables using a row by row processing without any WHERE clause vs nb table with their own triggers.
+**Description**: Uses a source-code pattern to report triggers with a PL/pgSQL
+cursor or loop over a SELECT without a WHERE clause. This is a heuristic.
 
-**Message Template**: `{0}/{1} table(s) using row by row processing without any WHERE clause exceed the {2} threshold: {3}%. Object list:\n{4}`
+**Message Template**: `{object} uses a trigger function, that uses a cursor and a row by row processing, without any WHERE clause. Fired trigger can cause performance issues.`
 
 **Why This Matters**:
 
@@ -582,9 +589,9 @@ This rule reports columns declared as `timestamp` or `timestamp without time
 zone` on regular and partitioned user tables. Findings can indicate timezone,
 DST, or cross-region issues.
 
-The rule excludes system catalogs, template/temp schemas, dropped columns,
-and tables owned by PostgreSQL extensions. `timestamptz`, `date`, and other
-column types are not reported.
+The rule excludes system and temporary schemas, the `pglinter`, `_timescaledb`
+and `timescaledb` schemas, dropped columns, and tables owned by PostgreSQL
+extensions. `timestamptz`, `date`, and other column types are not reported.
 
 B015 is disabled by default on new installations because local wall-clock
 timestamps can be intentional. Existing installations do not acquire this rule
@@ -607,6 +614,42 @@ ALTER COLUMN created_at TYPE timestamptz;
 
 ---
 
+## Cluster Rules (C-series)
+
+The following rule definitions are present in `pglinter.rules`, but their
+`q4` queries are `NULL`. They currently report no violations, even when enabled.
+Check these settings separately until violation queries are implemented.
+
+### C001: Trust Authentication
+
+**Rule Code**: C001
+**Name**: PgHbaEntriesWithMethodTrustShouldNotExists
+**Scope**: CLUSTER
+
+Intended to flag `trust` authentication in `pg_hba.conf`. Review such entries
+and use an authentication method appropriate for the deployment.
+
+### C002: Trust or Password Authentication
+
+**Rule Code**: C002
+**Name**: PgHbaEntriesWithMethodTrustOrPasswordShouldNotExists
+**Scope**: CLUSTER
+
+Intended to flag `trust` or `password` authentication in `pg_hba.conf`. Review
+such entries and use an authentication method appropriate for the deployment.
+
+### C003: MD5 Password Encryption
+
+**Rule Code**: C003
+**Name**: PasswordEncryptionIsMd5
+**Scope**: CLUSTER
+
+Intended to flag `password_encryption = 'md5'`. Review migration to
+`scram-sha-256`; existing passwords also need to be reset for new SCRAM
+verifiers to be stored.
+
+---
+
 ## Schema Rules (S-series)
 
 Schema-level checks for functional namespace.
@@ -615,12 +658,12 @@ Schema-level checks for functional namespace.
 
 **Rule Code**: S001
 **Name**: SchemaWithDefaultRoleNotGranted
-**Severity**: Warning at 1, Error at 1
+**Severity**: Warning
 **Scope**: SCHEMA
 
 **Description**: The schema has no default role. Means that future table will not be granted through a role. So you will have to re-execute grants on it.
 
-**Message Template**: `No default role grantee on schema {0}.{1}. It means that each time a table is created, you must grant it to roles.`
+**Message Template**: `Schema {object} has no default role.`
 
 **Why This Matters**:
 
@@ -649,12 +692,12 @@ GRANT SELECT ON TABLES TO myschema_ro;
 
 **Rule Code**: S002
 **Name**: SchemaPrefixedOrSuffixedWithEnvt
-**Severity**: Warning at 1, Error at 1
+**Severity**: Warning
 **Scope**: SCHEMA
 
 **Description**: The schema is prefixed with one of staging,stg,preprod,prod,sandbox,sbox string. Means that when you refresh your preprod, staging environments from production, you have to rename the target schema from prod_to stg_ or something like. It is possible, but it is never easy.
 
-**Message Template**: `You should not prefix or suffix the schema name with {0}. You may have difficulties when refreshing environments. Prefer prefix or suffix the database name.`
+**Message Template**: `Schema {object} is prefixed or suffixed with an environment name.`
 
 **Why This Matters**:
 
@@ -679,12 +722,12 @@ GRANT SELECT ON TABLES TO myschema_ro;
 
 **Rule Code**: S003
 **Name**: UnsecuredPublicSchema
-**Severity**: Warning at 1%, Error at 80%
+**Severity**: Warning
 **Scope**: SCHEMA
 
 **Description**: Only authorized users should be allowed to create objects.
 
-**Message Template**: `{0}/{1} schemas are unsecured, schemas where all users can create objects in, exceed the {2} threshold: {3}%.`
+**Message Template**: `Schema {object} is unsecured: PUBLIC can create objects.`
 
 **Why This Matters**:
 
@@ -720,12 +763,12 @@ GRANT CREATE ON SCHEMA myschema TO app_role;
 
 **Rule Code**: S004
 **Name**: OwnerSchemaIsInternalRole
-**Severity**: Warning at 20%, Error at 80%
+**Severity**: Warning
 **Scope**: SCHEMA
 
 **Description**: Owner of schema should not be any internal pg roles, or owner is a superuser (not sure it is necesary).
 
-**Message Template**: `{0}/{1} schemas are owned by internal roles or superuser. Exceed the {2} threshold: {3}%.`
+**Message Template**: `Schema {object} is owned by an internal role or superuser.`
 
 **Why This Matters**:
 
@@ -765,12 +808,12 @@ ALTER SCHEMA myschema OWNER TO app_owner_role;
 
 **Rule Code**: S005
 **Name**: SchemaOwnerDoNotMatchTableOwner
-**Severity**: Warning at 20%, Error at 80%
+**Severity**: Warning
 **Scope**: SCHEMA
 
 **Description**: The schema owner and tables in the schema do not match.
 
-**Message Template**: `{0}/{1} in the same schema, tables have different owners. They should be the same. Exceed the {2} threshold: {3}%.`
+**Message Template**: `Schema {object} and its tables have different owners.`
 
 **Why This Matters**:
 
@@ -827,14 +870,14 @@ END $$;
 ### Viewing Rules
 
 ```sql
--- Show all available rules
-SELECT * FROM pglinter.show_rules();
+-- Show all available rules and their status
+SELECT pglinter.show_rules();
 
 -- Show only enabled rules
-SELECT * FROM pglinter.show_rules() WHERE enable = true;
+SELECT * FROM pglinter.rules WHERE enable = true;
 
 -- Show rules by category
-SELECT * FROM pglinter.show_rules() WHERE code LIKE 'B%';
+SELECT * FROM pglinter.rules WHERE code LIKE 'B%';
 
 -- Get rule details
 SELECT pglinter.explain_rule('B001');
@@ -867,10 +910,6 @@ SELECT code, enable, scope
 FROM pglinter.rules
 WHERE code = 'B001';
 
--- Update rule thresholds
-
--- Get rule threshold levels
-
 -- Show q4 violation-location query used by a rule (for debugging)
 SELECT pglinter.show_rule_queries('B001');
 ```
@@ -883,7 +922,7 @@ SELECT * FROM pglinter.get_violations();
 
 -- Filter violations for a specific rule
 SELECT * FROM pglinter.get_violations() WHERE rule_code = 'B001';
-SELECT * FROM pglinter.get_violations() WHERE rule_code = 'C002';
+SELECT * FROM pglinter.get_violations() WHERE rule_code = 'S003';
 
 -- Count violations per rule
 SELECT rule_code, count(*) AS violation_count
@@ -918,7 +957,7 @@ rules:
     scope: "BASE"
     message: "table without primary."
     fixes:
-      - "create a primary key or change warning/error threshold"
+      - "create a primary key"
 ');
 
 -- Import rules from YAML file
@@ -933,19 +972,18 @@ SELECT pglinter.import_rules_from_file('/path/to/rules.yaml');
 
 **Development Environment**:
 
-- Enable all rules to catch issues early
-- Use relaxed thresholds (higher warning/error levels)
-- Focus on structural issues (B001, T001, T008)
+- Enable applicable rules to catch issues early
+- Focus on structural issues (B001, B008, B014)
 
 **Staging Environment**:
 
-- Enable all rules with moderate thresholds
-- Focus on performance rules (B004, T004, B002)
+- Enable applicable rules
+- Focus on performance rules (B002, B003, B004)
 - Test rule configurations before production
 
 **Production Environment**:
 
-- Enable critical rules with sensitive thresholds
+- Enable applicable critical rules
 - Monitor continuously for performance degradation
 - Focus on security and performance rules
 
@@ -953,20 +991,20 @@ SELECT pglinter.import_rules_from_file('/path/to/rules.yaml');
 
 **High Priority** (Fix immediately):
 
-- T007: Foreign key type mismatches
-- C002: Insecure authentication methods
-- T001: Missing primary keys on critical tables
+- B008: Foreign key type mismatches
+- S003: Schemas allowing public object creation
+- B001: Missing primary keys on critical tables
 
 **Medium Priority** (Plan fixes):
 
 - B001: Missing primary keys (database-wide)
 - B004: Unused indexes
-- B003, T003: Missing foreign key indexes
+- B003: Missing foreign key indexes
 
 **Low Priority** (Improve over time):
 
-- B005, B006: Naming conventions
-- T009: Reserved keyword usage
+- B005: Uppercase object names
+- B010: Reserved keyword usage
 - S002: Environment-named schemas
 
 ### Integration Strategies
@@ -978,7 +1016,7 @@ SELECT pglinter.import_rules_from_file('/path/to/rules.yaml');
 psql -c "SELECT * FROM pglinter.get_violations()"
 
 # Check for violations from specific critical rules
-psql -c "SELECT * FROM pglinter.get_violations() WHERE rule_code IN ('B001', 'C002')"
+psql -c "SELECT * FROM pglinter.get_violations() WHERE rule_code IN ('B001', 'S003')"
 ```
 
 **Regular Monitoring**:
@@ -1006,8 +1044,8 @@ SELECT pglinter.disable_rule('B005');
 **Rule not triggering as expected**:
 
 1. Check if rule is enabled: `SELECT enable FROM pglinter.rules WHERE code = 'B001';`
-2. Verify thresholds are appropriate for your data
-3. Inspect the q4 violation-location query for the rule: `SELECT pglinter.show_rule_queries('B001');`
+2. Inspect the q4 violation-location query for the rule: `SELECT pglinter.show_rule_queries('B001');`
+3. Check whether the rule has a q4 query; C001–C003 do not currently report violations.
 
 **Performance impact**:
 
@@ -1020,11 +1058,6 @@ SELECT pglinter.disable_rule('B005');
 
 1. Disable rules that don't apply to your use case
 2. Document exceptions and reasoning
-
-**T010 rule disabled**:
-
-1. Install the `anon` extension: `CREATE EXTENSION IF NOT EXISTS anon CASCADE;`
-2. Enable the rule: `SELECT pglinter.enable_rule('T010');`
 
 ### Getting Help
 

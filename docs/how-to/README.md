@@ -4,6 +4,9 @@ Practical guides for common pglinter scenarios.
 
 # get_violations()
 
+Since pglinter v2, violations are exposed only as PostgreSQL objects. The
+extension no longer exports SARIF 2.1.0.
+
 ## Purpose
 
 The `get_violations()` function in pglinter is designed to collect and return all detected violations for enabled rules in the PostgreSQL database. It provides a programmatic way to retrieve which rules have violations and the specific database objects affected, supporting deeper analysis and integration with reporting tools.
@@ -68,7 +71,7 @@ FROM pglinter.get_violations()
 ## Typical Use Cases
 
 - Automated reporting of rule violations
-- Integration with SARIF or other static analysis formats
+- Export or integration based on the rule/object list returned by `pglinter.get_violations()`
 - Custom dashboards or alerting for database health
 - Regression testing and rule validation
 

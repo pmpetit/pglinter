@@ -179,7 +179,7 @@ To add a new linting rule to pglinter, follow these steps:
    - Fetches enabled rules from `pglinter.rules` table
    - Executes appropriate SQL queries based on scope
    - Applies threshold logic for q1+q2 rules
-   - Generates SARIF output or console messages
+   - Returns each rule code with its violating PostgreSQL objects
 
    No additional Rust code is required - the engine handles rule execution dynamically.
 
