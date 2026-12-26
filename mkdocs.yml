@@ -47,5 +47,4 @@ plugins:
 
 # Extra settings for ReadTheDocs
 extra:
-  version:
-    provider: mike
+  version: "2.0.1"
